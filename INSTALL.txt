@@ -1,0 +1,14 @@
+Razor Lightweight Keyboard Lighting Control
+Windows x64 installer package
+
+1. Extract this ZIP to a permanent folder.
+2. Open PowerShell in that folder.
+3. Run:
+
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1
+
+The installer starts the tray controller, enables Start with Windows,
+and creates Keyboard Black and Keyboard White desktop shortcuts.
+
+Keep the extracted folder in place. Windows startup and the desktop
+shortcuts point to its publish folder.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0 - 2026-07-25
+
+- Added a simple daily scheduler for colour, brightness, time, and enabled state.
+- Restore the latest enabled daily schedule at controller startup, including the previous day's last entry before the first time today.
+- Apply each new daily occurrence automatically while the tray controller is running.
+- Keep manual Black, White, and RGB changes active until the next scheduled time.
+- Added accessible schedule controls for adding, updating, enabling, and removing daily entries.
+- Closing the RGB or schedule window now hides it instead of disposing it, so it always reopens from the tray.
+- Keep automated UI proof background-safe and place test windows on the secondary display without moving the physical mouse or keyboard focus.
+- Save settings atomically so schedule edits cannot leave a half-written JSON file after interruption.
+- Added a packaged Windows x64 installer ZIP while retaining the portable single-file EXE.
+- Added deterministic scheduler selection coverage and a live direct-HID startup schedule test that restores the user's original settings afterward.
+
 ## 1.3.0 - 2026-07-25
 
 - Replaced the unreliable Chroma REST path with direct Razer Blade HID control using the hardware command that stopped rainbow cycling on the physical keyboard.

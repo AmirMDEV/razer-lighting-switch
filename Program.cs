@@ -23,15 +23,55 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         using var lifetime = new CancellationTokenSource();
         var settings = AppSettings.Load();
-        var initialCommand = command is "black" or "white" ? command : settings.LastMode;
         using var lighting = new RazerHidClient(AppPaths.Log);
-        lighting.ApplyCommandAsync(initialCommand, settings, lifetime.Token).GetAwaiter().GetResult();
+        ActiveLightingSchedule? initialSchedule = null;
+        var initialApplied = false;
+        if (command is not "black" and not "white" &&
+            (command is null || !command.StartsWith("rgb:", StringComparison.OrdinalIgnoreCase)))
+        {
+            initialSchedule = LightingScheduleLogic.SelectActive(
+                settings.GetSchedulesSnapshot(),
+                DateTime.Now);
+        }
 
-        using var context = new TrayAppContext(lighting, settings, lifetime);
+        if (initialSchedule is not null)
+        {
+            var entry = initialSchedule.Entry;
+            initialApplied = lighting.ApplyColorAsync(
+                    entry.Color,
+                    entry.Brightness,
+                    $"schedule {entry.TimeText}",
+                    lifetime.Token)
+                .GetAwaiter()
+                .GetResult();
+            if (initialApplied)
+            {
+                settings.LastMode = "rgb";
+                settings.ColorArgb = entry.ColorArgb;
+                settings.Brightness = entry.Brightness;
+                settings.Save();
+                AppPaths.Log(
+                    $"Daily schedule restored at startup: {entry.TimeText} {entry.ColorText} {entry.Brightness}%");
+            }
+        }
+
+        if (!initialApplied)
+        {
+            var initialCommand = command is "black" or "white" ? command : settings.LastMode;
+            lighting.ApplyCommandAsync(initialCommand, settings, lifetime.Token).GetAwaiter().GetResult();
+        }
+
+        using var context = new TrayAppContext(
+            lighting,
+            settings,
+            lifetime,
+            initialApplied ? initialSchedule?.OccurrenceKey : null);
         var enforcement = lighting.RunEnforcementAsync(lifetime.Token);
         var pipe = RunPipeServerAsync(context, lifetime.Token);
 
         if (command is null or "show") context.ShowPickerSoon();
+        else if (command is "show-schedule-light") context.ShowScheduleSoon(true);
+        else if (command is "show-schedule-dark") context.ShowScheduleSoon(false);
         Application.Run(context);
 
         lifetime.Cancel();
@@ -45,6 +85,7 @@ internal static class Program
         {
             var arg = raw.TrimStart('-').ToLowerInvariant();
             if (arg is "black" or "white" or "show" or "startup" or "show-light" or "show-dark" or
+                "show-schedule-light" or "show-schedule-dark" or
                 "startup-on" or "startup-off" or "exit" || arg.StartsWith("rgb:"))
                 return arg;
         }

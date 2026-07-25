@@ -12,10 +12,16 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly CancellationTokenSource _lifetime;
     private readonly NotifyIcon _tray;
     private readonly RgbPickerForm _picker;
+    private readonly DailyScheduleForm _scheduleForm;
+    private readonly DailyScheduleRunner _scheduleRunner;
     private readonly HotkeyWindow _hotkeys;
     private readonly ToolStripMenuItem _startupItem;
 
-    internal TrayAppContext(RazerHidClient lighting, AppSettings settings, CancellationTokenSource lifetime)
+    internal TrayAppContext(
+        RazerHidClient lighting,
+        AppSettings settings,
+        CancellationTokenSource lifetime,
+        string? initialScheduleOccurrenceKey)
     {
         _lighting = lighting;
         _settings = settings;
@@ -23,6 +29,9 @@ internal sealed class TrayAppContext : ApplicationContext
         _picker = new RgbPickerForm(settings);
         _ = _picker.Handle;
         _picker.ColorCommitted += (_, e) => ApplyRgb(e.Color, e.Brightness);
+        _picker.ScheduleRequested += (_, _) => ShowSchedule();
+        _scheduleForm = new DailyScheduleForm(settings);
+        _ = _scheduleForm.Handle;
         _hotkeys = new HotkeyWindow(command =>
         {
             if (command == "show") ShowPicker(); else ApplyPreset(command);
@@ -32,6 +41,7 @@ internal sealed class TrayAppContext : ApplicationContext
         var blackItem = menu.Items.Add("Black    Ctrl+Alt+B", null, (_, _) => ApplyPreset("black"));
         menu.Items.Add("White    Ctrl+Alt+W", null, (_, _) => ApplyPreset("white"));
         menu.Items.Add("RGB wheel    Ctrl+Alt+L", null, (_, _) => ShowPicker());
+        menu.Items.Add("Daily schedule...", null, (_, _) => ShowSchedule());
         menu.Items.Add(new ToolStripSeparator());
         _startupItem = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled(), CheckOnClick = true };
         _picker.StartupChanged += (_, enabled) => _startupItem.Checked = enabled;
@@ -53,9 +63,22 @@ internal sealed class TrayAppContext : ApplicationContext
         };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowPicker(); };
 
+        _scheduleRunner = new DailyScheduleRunner(
+            lighting,
+            settings,
+            lifetime.Token,
+            initialScheduleOccurrenceKey,
+            entry =>
+            {
+                _picker.SetColor(entry.Color, entry.Brightness);
+                _tray.Text = $"Razer Lighting - scheduled {entry.TimeText}";
+            });
+        _scheduleForm.SchedulesChanged += (_, _) => _scheduleRunner.SchedulesChanged();
         _hotkeys.Register();
+        _scheduleRunner.Start();
         blackItem.Text = $"Black    {_hotkeys.BlackShortcutText}";
         AppPaths.Log($"Picker hwnd={_picker.Handle.ToInt64()}");
+        AppPaths.Log($"Schedule hwnd={_scheduleForm.Handle.ToInt64()}");
         AppPaths.Log($"Tray ready with hotkeys {_hotkeys.BlackShortcutText} Ctrl+Alt+W Ctrl+Alt+L");
     }
 
@@ -66,6 +89,17 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             Application.Idle -= handler;
             ShowPicker();
+        };
+        Application.Idle += handler;
+    }
+
+    internal void ShowScheduleSoon(bool light)
+    {
+        EventHandler? handler = null;
+        handler = (_, _) =>
+        {
+            Application.Idle -= handler;
+            ShowSchedule(light, true);
         };
         Application.Idle += handler;
     }
@@ -81,6 +115,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 case "white": ApplyPreset("white"); break;
                 case "show-light": ShowPicker(true, true); break;
                 case "show-dark": ShowPicker(false, true); break;
+                case "show-schedule-light": ShowSchedule(true, true); break;
+                case "show-schedule-dark": ShowSchedule(false, true); break;
                 case "startup-on": _startupItem.Checked = true; break;
                 case "startup-off": _startupItem.Checked = false; break;
                 case "exit": ExitThread(); break;
@@ -139,6 +175,12 @@ internal sealed class TrayAppContext : ApplicationContext
         AppPaths.Log("Picker shown");
     }
 
+    private void ShowSchedule(bool? lightOverride = null, bool keepOpenForTest = false)
+    {
+        _scheduleForm.ShowNearTray(lightOverride ?? SystemThemeIsLight(), keepOpenForTest);
+        AppPaths.Log("Daily schedule shown");
+    }
+
     private void SetStartup(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(StartupKeyPath);
@@ -175,9 +217,11 @@ internal sealed class TrayAppContext : ApplicationContext
         AppPaths.Log("Controller exit requested");
         _lifetime.Cancel();
         base.ExitThreadCore();
+        _scheduleRunner.Dispose();
         _hotkeys.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
+        _scheduleForm.Dispose();
         _picker.Dispose();
         AppPaths.Log("Controller exit complete");
     }

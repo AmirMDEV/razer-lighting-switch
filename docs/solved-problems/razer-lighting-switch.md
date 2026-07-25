@@ -1,5 +1,16 @@
 # Razer lighting switch
 
+## Daily colours needed to change automatically without making startup unreliable
+
+- **Symptom:** The controller could remember only one manual colour and brightness. There was no simple way to apply different lighting at different times, and a schedule had to survive restart without bringing back the rainbow effect.
+- **Root cause:** Settings had no schedule model, occurrence tracking, or daily timer. Startup restored only `LastMode`, so it could not calculate which daily entry should already be active.
+- **Fix:** Store enabled daily entries with minute, colour, and brightness; select the latest occurrence across the midnight boundary; restore it before the tray starts; and check every ten seconds for a new occurrence. Manual changes remain active until the next scheduled time. Schedule editing uses a small native form and atomic settings saves.
+- **Files:** `LightingSchedule.cs`, `DailyScheduleRunner.cs`, `DailyScheduleForm.cs`, `AppSettings.cs`, `Program.cs`, `TrayAppContext.cs`, `RgbPickerForm.cs`, `scripts/test_scheduler.ps1`, `tests/SchedulerLogicProbe`, `RazerLightingSwitch.csproj`, `README.md`, `CHANGELOG.md`.
+- **Commands:** `dotnet build RazerLightingSwitch.csproj -c Release`; `dotnet run --project tests\SchedulerLogicProbe\SchedulerLogicProbe.csproj -c Release`; `scripts\build_release.ps1 -Version 1.4.0`; `scripts\test_scheduler.ps1 -PublishDirectory publish`.
+- **Proof:** Deterministic coverage passed midnight wraparound, ordering, disabled entries, and next-day occurrence detection. The installed controller started with a due `#336699` entry at 42%, then applied the next minute's `#663399` entry at 55% while still running; both returned Razer HID status `2` with 91-byte reports. The test restored the pre-test user settings and controller byte-for-byte. Background UI Automation added, updated, removed, closed, and reopened a real schedule entry without moving the physical mouse or keyboard focus.
+- **Final health:** v1.4.0 keeps direct-HID enforcement, startup restoration, manual RGB controls, and a daily scheduler in one hidden controller.
+- **Do not retry:** Do not run a separate Windows task for every colour. Do not treat an entry ID alone as a new day; include the occurrence date so a one-entry schedule runs again tomorrow. Do not immediately overwrite a manual change after a schedule edit; wait for the next due occurrence.
+
 ## Static black fell back to rainbow and Chroma started too slowly
 
 - **Symptom:** Selecting **Black** logged success but the keyboard returned to Razer's cycling colours. The RGB panel could save a very low brightness, and the startup controller could exit before Chroma opened its local REST service.

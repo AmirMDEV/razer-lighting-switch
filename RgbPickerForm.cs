@@ -11,6 +11,7 @@ internal sealed class RgbPickerForm : Form
     private readonly Label _brightnessLabel;
     private readonly Panel _preview;
     private readonly CheckBox _startup;
+    private readonly Button _schedule;
     private readonly Panel _footerLine;
     private readonly Label _builtBy;
     private readonly LinkLabel _follow;
@@ -20,9 +21,13 @@ internal sealed class RgbPickerForm : Form
     private bool _keepOpen;
     private bool _updatingStartup;
     private bool _suppressColorCommit;
+    private bool _showWithoutActivation;
 
     internal event EventHandler<ColorCommittedEventArgs>? ColorCommitted;
     internal event EventHandler<bool>? StartupChanged;
+    internal event EventHandler? ScheduleRequested;
+
+    protected override bool ShowWithoutActivation => _showWithoutActivation;
 
     internal RgbPickerForm(AppSettings settings)
     {
@@ -32,7 +37,7 @@ internal sealed class RgbPickerForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         TopMost = true;
-        ClientSize = new Size(258, 394);
+        ClientSize = new Size(258, 438);
         Padding = new Padding(14);
         Font = new Font("Segoe UI", 9f);
 
@@ -68,13 +73,22 @@ internal sealed class RgbPickerForm : Form
             if (!_updatingStartup) StartupChanged?.Invoke(this, _startup.Checked);
         };
 
-        _footerLine = new Panel { Location = new Point(14, 340), Size = new Size(230, 1) };
-        _builtBy = new Label { Text = "Built by Amir", AutoSize = true, Location = new Point(14, 349) };
+        _schedule = new Button
+        {
+            Text = "Daily schedule...",
+            Location = new Point(14, 340),
+            Size = new Size(230, 32),
+            AccessibleName = "Open daily lighting schedule"
+        };
+        _schedule.Click += (_, _) => ScheduleRequested?.Invoke(this, EventArgs.Empty);
+
+        _footerLine = new Panel { Location = new Point(14, 382), Size = new Size(230, 1) };
+        _builtBy = new Label { Text = "Built by Amir", AutoSize = true, Location = new Point(14, 391) };
         _follow = new LinkLabel
         {
             Text = "followamir.com",
             AutoSize = true,
-            Location = new Point(14, 369),
+            Location = new Point(14, 411),
             AccessibleName = "Follow Amir"
         };
         _follow.LinkClicked += (_, _) => OpenUrl(AppPaths.FollowUrl, "Follow Amir");
@@ -82,7 +96,7 @@ internal sealed class RgbPickerForm : Form
         {
             Text = "Donate",
             FlatStyle = FlatStyle.Flat,
-            Location = new Point(174, 350),
+            Location = new Point(174, 392),
             Size = new Size(70, 30),
             AccessibleName = "Donate to Amir",
             TabStop = true
@@ -90,7 +104,7 @@ internal sealed class RgbPickerForm : Form
         _donate.FlatAppearance.BorderSize = 1;
         _donate.Click += (_, _) => OpenUrl(AppPaths.DonateUrl, "Donate");
 
-        Controls.AddRange([_wheel, _brightnessLabel, _brightness, _value, _preview, _startup, _footerLine, _builtBy, _follow, _donate]);
+        Controls.AddRange([_wheel, _brightnessLabel, _brightness, _value, _preview, _startup, _schedule, _footerLine, _builtBy, _follow, _donate]);
         _commitTimer = new System.Windows.Forms.Timer { Interval = 65 };
         _commitTimer.Tick += (_, _) =>
         {
@@ -130,11 +144,19 @@ internal sealed class RgbPickerForm : Form
     internal void ShowNearTray(bool keepOpenForTest = false)
     {
         _keepOpen = keepOpenForTest;
-        var work = Screen.FromPoint(Cursor.Position).WorkingArea;
+        _showWithoutActivation = keepOpenForTest;
+        var work = keepOpenForTest
+            ? Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)?.WorkingArea
+                ?? Screen.PrimaryScreen?.WorkingArea
+                ?? Screen.FromPoint(Cursor.Position).WorkingArea
+            : Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(work.Right - Width - 10, work.Bottom - Height - 10);
-        Show();
-        Activate();
-        _wheel.Focus();
+        if (!Visible) Show();
+        if (!keepOpenForTest)
+        {
+            Activate();
+            _wheel.Focus();
+        }
     }
 
     internal void ApplyTheme(bool light)
@@ -147,6 +169,8 @@ internal sealed class RgbPickerForm : Form
         _value.ForeColor = foreground;
         _wheel.BackColor = background;
         _startup.ForeColor = foreground;
+        _schedule.BackColor = light ? Color.White : Color.FromArgb(31, 37, 46);
+        _schedule.ForeColor = foreground;
         _footerLine.BackColor = light ? Color.FromArgb(216, 222, 226) : Color.FromArgb(58, 66, 77);
         _builtBy.ForeColor = foreground;
         _follow.LinkColor = light ? Color.FromArgb(48, 64, 80) : Color.FromArgb(230, 241, 248);
@@ -191,6 +215,17 @@ internal sealed class RgbPickerForm : Form
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch (Exception ex) { AppPaths.Log($"{label} failed: {ex.Message}"); }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        base.OnFormClosing(e);
     }
 
     [DllImport("dwmapi.dll")]
