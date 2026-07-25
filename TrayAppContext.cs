@@ -172,12 +172,14 @@ internal sealed class TrayAppContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        AppPaths.Log("Controller exit requested");
+        _lifetime.Cancel();
+        base.ExitThreadCore();
         _hotkeys.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _picker.Dispose();
-        _lifetime.Cancel();
-        base.ExitThreadCore();
+        AppPaths.Log("Controller exit complete");
     }
 
     private sealed class HotkeyWindow : NativeWindow, IDisposable

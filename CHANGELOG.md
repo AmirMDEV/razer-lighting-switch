@@ -9,6 +9,7 @@
 - Support brightness from 0% through 100% while preserving the selected RGB colour.
 - Stop only the exact installed controller during build/install; leave Razer's separate ProgramData process untouched.
 - Serialize controller and command-client log writes across processes so successful hardware results cannot disappear during rapid commands.
+- Cancel background enforcement and exit the WinForms message loop before disposing the picker, so restart/startup tests cannot leave a hidden controller alive.
 - Fixed Black to send a real static black Chroma effect instead of clearing the effect and allowing Razer's rainbow default to resume.
 - Black now persists as black at 100% brightness, so the next startup restores the requested state.
 - Extended the hidden startup controller retry window to five minutes while Chroma services finish loading.
