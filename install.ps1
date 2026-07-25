@@ -28,7 +28,9 @@ $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 New-Item -Path $startupKey -Force | Out-Null
 Set-ItemProperty -Path $startupKey -Name 'AmirRazerLightingSwitch' -Value ('"' + $exe + '" startup')
 
-Get-Process -Name 'RazerLightingSwitch','RazorLightweightKeyboardLightingControl' -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name='RazorLightweightKeyboardLightingControl.exe'" |
+    Where-Object { $_.ExecutablePath -eq $exe } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Process -FilePath $exe -ArgumentList 'startup' -WindowStyle Hidden
 
 Write-Output "Installed desktop shortcuts plus tray startup: Keyboard Black, Keyboard White"

@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 - 2026-07-25
 
+- Replaced the unreliable Chroma REST path with direct Razer Blade HID control using the hardware command that stopped rainbow cycling on the physical keyboard.
+- Verify each static RGB command through the device response, including checksum, transaction, command, 91-byte report length, and Razer success status.
+- Retry brief HID failures and reapply the saved state every 30 seconds, so Razer restarts and startup races cannot leave the keyboard cycling.
+- Restore the last saved black, white, RGB colour, and brightness directly at Windows startup without waiting for Synapse or Chroma services.
+- Support brightness from 0% through 100% while preserving the selected RGB colour.
+- Stop only the exact installed controller during build/install; leave Razer's separate ProgramData process untouched.
 - Fixed Black to send a real static black Chroma effect instead of clearing the effect and allowing Razer's rainbow default to resume.
 - Black now persists as black at 100% brightness, so the next startup restores the requested state.
 - Extended the hidden startup controller retry window to five minutes while Chroma services finish loading.

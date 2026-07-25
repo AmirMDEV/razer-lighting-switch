@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '1.2.1'
+    [string]$Version = '1.3.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -7,10 +7,13 @@ $repo = Split-Path -Parent $PSScriptRoot
 $publish = Join-Path $repo 'publish'
 $release = Join-Path $repo 'release'
 
-$running = Get-Process -Name 'RazerLightingSwitch','RazorLightweightKeyboardLightingControl' -ErrorAction SilentlyContinue
+$installedExe = Join-Path $publish 'RazorLightweightKeyboardLightingControl.exe'
+$running = Get-CimInstance Win32_Process -Filter "Name='RazorLightweightKeyboardLightingControl.exe'" |
+    Where-Object { $_.ExecutablePath -eq $installedExe }
+$running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 if ($running) {
-    $running | Stop-Process -Force
-    $running | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
+    Get-Process -Id $running.ProcessId -ErrorAction SilentlyContinue |
+        Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
 }
 
 & dotnet publish (Join-Path $repo 'RazerLightingSwitch.csproj') -c Release -o $publish

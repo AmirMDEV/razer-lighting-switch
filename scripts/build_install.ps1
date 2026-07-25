@@ -5,8 +5,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $publish = Join-Path $repo 'publish'
+$installedExe = Join-Path $publish 'RazorLightweightKeyboardLightingControl.exe'
 
-Get-Process -Name 'RazerLightingSwitch','RazorLightweightKeyboardLightingControl' -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name='RazorLightweightKeyboardLightingControl.exe'" |
+    Where-Object { $_.ExecutablePath -eq $installedExe } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep -Milliseconds 400
 $oldExe = Join-Path $publish 'RazerLightingSwitch.exe'
 if (Test-Path -LiteralPath $oldExe) { Remove-Item -LiteralPath $oldExe -Force }

@@ -43,10 +43,10 @@ internal sealed class RgbPickerForm : Form
         _brightnessLabel = new Label { Text = "Brightness", AutoSize = true, Location = new Point(14, 240) };
         _brightness = new TrackBar
         {
-            Minimum = 1,
+            Minimum = 0,
             Maximum = 100,
             TickFrequency = 10,
-            Value = Math.Clamp(settings.Brightness, 1, 100),
+            Value = Math.Clamp(settings.Brightness, 0, 100),
             Location = new Point(84, 232),
             Size = new Size(130, 35),
             AccessibleName = "Brightness"
@@ -110,7 +110,7 @@ internal sealed class RgbPickerForm : Form
         try
         {
             _selectedColor = color;
-            _brightness.Value = Math.Clamp(brightness, 1, 100);
+            _brightness.Value = Math.Clamp(brightness, 0, 100);
             _wheel.SetColor(color);
             UpdatePreview();
         }

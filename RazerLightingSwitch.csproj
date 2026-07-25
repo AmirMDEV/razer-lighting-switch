@@ -12,11 +12,11 @@
     <AssemblyName>RazorLightweightKeyboardLightingControl</AssemblyName>
     <RootNamespace>RazerLightingSwitch</RootNamespace>
     <ApplicationIcon>assets\keyboard-white.ico</ApplicationIcon>
-    <Version>1.2.3</Version>
+    <Version>1.3.0</Version>
     <AssemblyTitle>Razor Lightweight Keyboard Lighting Control</AssemblyTitle>
     <Product>Razor Lightweight Keyboard Lighting Control</Product>
     <Company>Amir Mansaray</Company>
-    <Description>Lightweight Razer Chroma keyboard lighting controls for Windows</Description>
+    <Description>Lightweight direct Razer Blade keyboard lighting controls for Windows</Description>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="assets\keyboard-black.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -7,7 +7,7 @@ internal sealed class TrayAppContext : ApplicationContext
 {
     private const string StartupKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string StartupValueName = "AmirRazerLightingSwitch";
-    private readonly ChromaClient _chroma;
+    private readonly RazerHidClient _lighting;
     private readonly AppSettings _settings;
     private readonly CancellationTokenSource _lifetime;
     private readonly NotifyIcon _tray;
@@ -15,9 +15,9 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly HotkeyWindow _hotkeys;
     private readonly ToolStripMenuItem _startupItem;
 
-    internal TrayAppContext(ChromaClient chroma, AppSettings settings, CancellationTokenSource lifetime)
+    internal TrayAppContext(RazerHidClient lighting, AppSettings settings, CancellationTokenSource lifetime)
     {
-        _chroma = chroma;
+        _lighting = lighting;
         _settings = settings;
         _lifetime = lifetime;
         _picker = new RgbPickerForm(settings);
@@ -98,15 +98,15 @@ internal sealed class TrayAppContext : ApplicationContext
         try
         {
             var color = ColorTranslator.FromHtml("#" + parts[1]);
-            _picker.SetColor(color, Math.Clamp(brightness, 1, 100));
-            ApplyRgb(color, Math.Clamp(brightness, 1, 100));
+            _picker.SetColor(color, Math.Clamp(brightness, 0, 100));
+            ApplyRgb(color, Math.Clamp(brightness, 0, 100));
         }
         catch { }
     }
 
     private async void ApplyPreset(string command)
     {
-        if (await _chroma.ApplyCommandAsync(command, _settings, _lifetime.Token))
+        if (await _lighting.ApplyCommandAsync(command, _settings, _lifetime.Token))
         {
             _settings.LastMode = command;
             if (command is "black" or "white")
@@ -122,7 +122,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private async void ApplyRgb(Color color, int brightness)
     {
-        if (await _chroma.ApplyColorAsync(color, brightness, "rgb", _lifetime.Token))
+        if (await _lighting.ApplyColorAsync(color, brightness, "rgb", _lifetime.Token))
         {
             _settings.LastMode = "rgb";
             _settings.ColorArgb = color.ToArgb();
