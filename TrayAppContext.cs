@@ -23,9 +23,13 @@ internal sealed class TrayAppContext : ApplicationContext
         _picker = new RgbPickerForm(settings);
         _ = _picker.Handle;
         _picker.ColorCommitted += (_, e) => ApplyRgb(e.Color, e.Brightness);
+        _hotkeys = new HotkeyWindow(command =>
+        {
+            if (command == "show") ShowPicker(); else ApplyPreset(command);
+        });
 
         var menu = new ContextMenuStrip { ShowImageMargin = false };
-        menu.Items.Add("Black    Ctrl+Alt+B", null, (_, _) => ApplyPreset("black"));
+        var blackItem = menu.Items.Add("Black    Ctrl+Alt+B", null, (_, _) => ApplyPreset("black"));
         menu.Items.Add("White    Ctrl+Alt+W", null, (_, _) => ApplyPreset("white"));
         menu.Items.Add("RGB wheel    Ctrl+Alt+L", null, (_, _) => ShowPicker());
         menu.Items.Add(new ToolStripSeparator());
@@ -49,13 +53,10 @@ internal sealed class TrayAppContext : ApplicationContext
         };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowPicker(); };
 
-        _hotkeys = new HotkeyWindow(command =>
-        {
-            if (command == "show") ShowPicker(); else ApplyPreset(command);
-        });
         _hotkeys.Register();
+        blackItem.Text = $"Black    {_hotkeys.BlackShortcutText}";
         AppPaths.Log($"Picker hwnd={_picker.Handle.ToInt64()}");
-        AppPaths.Log("Tray ready with hotkeys Ctrl+Alt+B Ctrl+Alt+W Ctrl+Alt+L");
+        AppPaths.Log($"Tray ready with hotkeys {_hotkeys.BlackShortcutText} Ctrl+Alt+W Ctrl+Alt+L");
     }
 
     internal void ShowPickerSoon()
@@ -184,8 +185,10 @@ internal sealed class TrayAppContext : ApplicationContext
         private const int WmHotkey = 0x0312;
         private const uint ModAlt = 0x0001;
         private const uint ModControl = 0x0002;
+        private const uint ModShift = 0x0004;
         private const uint ModNoRepeat = 0x4000;
         private readonly Action<string> _callback;
+        internal string BlackShortcutText { get; private set; } = "Ctrl+Alt+B";
 
         internal HotkeyWindow(Action<string> callback)
         {
@@ -196,9 +199,14 @@ internal sealed class TrayAppContext : ApplicationContext
         internal void Register()
         {
             var black = RegisterHotKey(Handle, 1, ModControl | ModAlt | ModNoRepeat, (uint)Keys.B);
+            if (!black)
+            {
+                BlackShortcutText = "Ctrl+Alt+Shift+B";
+                black = RegisterHotKey(Handle, 1, ModControl | ModAlt | ModShift | ModNoRepeat, (uint)Keys.B);
+            }
             var white = RegisterHotKey(Handle, 2, ModControl | ModAlt | ModNoRepeat, (uint)Keys.W);
             var rgb = RegisterHotKey(Handle, 3, ModControl | ModAlt | ModNoRepeat, (uint)Keys.L);
-            AppPaths.Log($"Hotkey registration black={black} white={white} rgb={rgb} hwnd={Handle.ToInt64()}");
+            AppPaths.Log($"Hotkey registration black={black} white={white} rgb={rgb} hwnd={Handle.ToInt64()} blackShortcut={BlackShortcutText}");
         }
 
         protected override void WndProc(ref Message m)

@@ -18,13 +18,13 @@ Tiny Windows tray utility for fully customizable Razer Chroma RGB keyboard light
 
 Download the standalone Windows x64 EXE from [GitHub Releases](https://github.com/AmirMDEV/razer-lighting-switch/releases/latest). No installer or source checkout required.
 
-Requires Windows x64 plus Razer Synapse with Chroma Connect available.
+Requires Windows x64 plus Razer Synapse with Chroma Connect available. The controller wakes the installed Razer App Engine before opening its Chroma session when needed.
 
 ## Hotkeys and controls
 
 - Left-click the tray icon for the RGB wheel and brightness slider
 - Tick or untick `Start with Windows` inside the popup
-- `Ctrl+Alt+B` sets black
+- `Ctrl+Alt+B` sets black; if another app owns that Windows hotkey, the tray automatically uses `Ctrl+Alt+Shift+B` and shows the active shortcut
 - `Ctrl+Alt+W` sets white
 - `Ctrl+Alt+L` opens the RGB wheel
 - Right-click the tray icon for presets, startup control, or exit

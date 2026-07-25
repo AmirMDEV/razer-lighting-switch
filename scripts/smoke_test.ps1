@@ -5,6 +5,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $exe = Join-Path $PublishDirectory 'RazorLightweightKeyboardLightingControl.exe'
 $log = Join-Path $env:LOCALAPPDATA 'Amir\RazerLightingSwitch\controller.log'
+$settingsPath = Join-Path $env:LOCALAPPDATA 'Amir\RazerLightingSwitch\settings.json'
 $desktop = [Environment]::GetFolderPath('Desktop')
 $blackShortcut = Join-Path $desktop 'Keyboard Black.lnk'
 $whiteShortcut = Join-Path $desktop 'Keyboard White.lnk'
@@ -25,6 +26,31 @@ while ((Get-Content -LiteralPath $log -Raw) -notmatch 'Applied black') {
 }
 $hostStart.Stop()
 $hostProcess = Get-Process -Name 'RazorLightweightKeyboardLightingControl' | Select-Object -First 1
+
+$rgbCommandStart = @(Get-Content -LiteralPath $log).Count
+Start-Process -FilePath $exe -ArgumentList 'rgb:336699:42' -Wait
+$rgbTimer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    Start-Sleep -Milliseconds 20
+    $rgbLines = @(Get-Content -LiteralPath $log)
+    $rgbResult = if ($rgbLines.Count -gt $rgbCommandStart) {
+        $rgbLines[$rgbCommandStart..($rgbLines.Count - 1)]
+    } else {
+        @()
+    }
+} while (-not ($rgbResult -match 'Applied rgb') -and $rgbTimer.Elapsed.TotalSeconds -lt 3)
+if (-not ($rgbResult -match 'Applied rgb')) { throw 'RGB setup command did not apply' }
+$blackCommandStart = @(Get-Content -LiteralPath $log).Count
+Start-Process -FilePath $exe -ArgumentList 'black' -Wait
+Start-Sleep -Milliseconds 250
+$afterBlack = @(Get-Content -LiteralPath $log)
+$blackResult = $afterBlack[$blackCommandStart..($afterBlack.Count - 1)]
+if (-not ($blackResult -match 'Applied black')) { throw 'Black preset did not apply' }
+if ($blackResult -match 'Applied rgb') { throw 'Black preset was overwritten by a programmatic RGB commit' }
+$blackSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+if ($blackSettings.LastMode -ne 'black' -or $blackSettings.Brightness -ne 100 -or $blackSettings.ColorArgb -ne -16777216) {
+    throw "Black preset persistence failed: $($blackSettings | ConvertTo-Json -Compress)"
+}
 
 $switchTimes = @{}
 foreach ($state in @('white', 'black', 'white')) {

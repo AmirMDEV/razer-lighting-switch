@@ -19,6 +19,7 @@ internal sealed class RgbPickerForm : Form
     private Color _selectedColor;
     private bool _keepOpen;
     private bool _updatingStartup;
+    private bool _suppressColorCommit;
 
     internal event EventHandler<ColorCommittedEventArgs>? ColorCommitted;
     internal event EventHandler<bool>? StartupChanged;
@@ -104,10 +105,19 @@ internal sealed class RgbPickerForm : Form
 
     internal void SetColor(Color color, int brightness)
     {
-        _selectedColor = color;
-        _brightness.Value = Math.Clamp(brightness, 1, 100);
-        _wheel.SetColor(color);
-        UpdatePreview();
+        _commitTimer.Stop();
+        _suppressColorCommit = true;
+        try
+        {
+            _selectedColor = color;
+            _brightness.Value = Math.Clamp(brightness, 1, 100);
+            _wheel.SetColor(color);
+            UpdatePreview();
+        }
+        finally
+        {
+            _suppressColorCommit = false;
+        }
     }
 
     internal void SetStartupState(bool enabled)
@@ -151,6 +161,7 @@ internal sealed class RgbPickerForm : Form
 
     private void QueueCommit()
     {
+        if (_suppressColorCommit) return;
         _commitTimer.Stop();
         _commitTimer.Start();
     }

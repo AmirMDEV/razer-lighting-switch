@@ -8,6 +8,8 @@ internal static class Program
     internal const string PipeName = "Amir.RazerLightingSwitch.Commands";
     private static readonly TimeSpan StartupConnectionRetryWindow = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan StartupRetryDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan RazerEngineStartWindow = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan RazerEngineSettleDelay = TimeSpan.FromSeconds(3);
 
     [STAThread]
     private static void Main(string[] args)
@@ -24,6 +26,7 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         using var lifetime = new CancellationTokenSource();
+        EnsureRazerAppEngineReadyAsync(command == "startup", lifetime.Token).GetAwaiter().GetResult();
         using var chroma = new ChromaClient(AppPaths.Log);
         if (!ConnectForLaunchAsync(chroma, command == "startup", lifetime.Token).GetAwaiter().GetResult()) return;
 
@@ -41,6 +44,57 @@ internal static class Program
         lifetime.Cancel();
         IgnoreCancellation(heartbeat).GetAwaiter().GetResult();
         IgnoreCancellation(pipe).GetAwaiter().GetResult();
+    }
+
+    private static async Task EnsureRazerAppEngineReadyAsync(bool isStartupLaunch, CancellationToken token)
+    {
+        var running = System.Diagnostics.Process.GetProcessesByName("RazerAppEngine");
+        if (running.Length > 0)
+        {
+            foreach (var process in running) process.Dispose();
+            AppPaths.Log("Razer App Engine already running");
+            if (isStartupLaunch) await Task.Delay(RazerEngineSettleDelay, token);
+            return;
+        }
+
+        var enginePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "Razer", "RazerAppEngine", "RazerAppEngine.exe");
+        if (!File.Exists(enginePath))
+        {
+            AppPaths.Log($"Razer App Engine not found at {enginePath}; continuing with Chroma SDK service");
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(enginePath)
+            {
+                UseShellExecute = true
+            });
+            AppPaths.Log($"Started Razer App Engine: {enginePath}");
+
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (timer.Elapsed < RazerEngineStartWindow)
+            {
+                token.ThrowIfCancellationRequested();
+                running = System.Diagnostics.Process.GetProcessesByName("RazerAppEngine");
+                if (running.Length > 0)
+                {
+                    foreach (var process in running) process.Dispose();
+                    await Task.Delay(RazerEngineSettleDelay, token);
+                    AppPaths.Log("Razer App Engine ready");
+                    return;
+                }
+                await Task.Delay(250, token);
+            }
+
+            AppPaths.Log($"Razer App Engine did not appear within {RazerEngineStartWindow.TotalSeconds:0}s; continuing with Chroma SDK service");
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log($"Razer App Engine launch failed: {ex.Message}; continuing with Chroma SDK service");
+        }
     }
 
     private static async Task<bool> ConnectForLaunchAsync(ChromaClient chroma, bool isStartupLaunch, CancellationToken token)

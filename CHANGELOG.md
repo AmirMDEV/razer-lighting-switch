@@ -5,6 +5,9 @@
 - Fixed Black to send a real static black Chroma effect instead of clearing the effect and allowing Razer's rainbow default to resume.
 - Black now persists as black at 100% brightness, so the next startup restores the requested state.
 - Extended the hidden startup controller retry window to five minutes while Chroma services finish loading.
+- Wake the installed Razer App Engine before creating the Chroma session, preventing success responses from a service stack that is not yet controlling the Blade keyboard.
+- Prevent programmatic Black and White preset updates from firing a delayed RGB commit that overwrites the chosen mode.
+- Fall back to `Ctrl+Alt+Shift+B` when another Windows app already owns `Ctrl+Alt+B`, and show the active shortcut in the tray menu.
 
 ## 1.2.1 - 2026-07-18
 
