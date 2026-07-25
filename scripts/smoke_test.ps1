@@ -60,9 +60,16 @@ if ($rgbSettings.LastMode -ne 'rgb' -or $rgbSettings.Brightness -ne 42 -or $rgbS
 }
 $blackCommandStart = @(Get-Content -LiteralPath $log).Count
 Start-Process -FilePath $exe -ArgumentList 'black' -Wait
-Start-Sleep -Milliseconds 250
-$afterBlack = @(Get-Content -LiteralPath $log)
-$blackResult = $afterBlack[$blackCommandStart..($afterBlack.Count - 1)]
+$blackTimer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    Start-Sleep -Milliseconds 20
+    $afterBlack = @(Get-Content -LiteralPath $log)
+    $blackResult = if ($afterBlack.Count -gt $blackCommandStart) {
+        $afterBlack[$blackCommandStart..($afterBlack.Count - 1)]
+    } else {
+        @()
+    }
+} while (-not ($blackResult -match 'Applied black via Razer HID') -and $blackTimer.Elapsed.TotalSeconds -lt 3)
 if (-not ($blackResult -match 'Applied black via Razer HID RGB=0,0,0 brightness=100% status=2 bytes=91')) {
     throw 'Direct HID Black preset did not apply'
 }

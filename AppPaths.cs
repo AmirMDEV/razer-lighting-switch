@@ -2,6 +2,7 @@ namespace RazerLightingSwitch;
 
 internal static class AppPaths
 {
+    private static readonly Mutex LogMutex = new(false, "Local\\Amir.RazerLightingSwitch.Log");
     internal const string ProductName = "Razor Lightweight Keyboard Lighting Control";
     internal const string FollowUrl = "https://followamir.com";
     internal const string DonateUrl = "https://www.paypal.com/donate/?hosted_button_id=2U2GXSKFJKJCA";
@@ -16,10 +17,24 @@ internal static class AppPaths
 
     internal static void Log(string message)
     {
+        var ownsMutex = false;
         try
         {
+            try
+            {
+                ownsMutex = LogMutex.WaitOne(TimeSpan.FromSeconds(2));
+            }
+            catch (AbandonedMutexException)
+            {
+                ownsMutex = true;
+            }
+            if (!ownsMutex) return;
             File.AppendAllText(LogPath, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
         }
         catch { }
+        finally
+        {
+            if (ownsMutex) LogMutex.ReleaseMutex();
+        }
     }
 }
