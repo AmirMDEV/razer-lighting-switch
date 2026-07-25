@@ -70,6 +70,44 @@ Start-Sleep -Seconds 6
 if ((Get-Content -LiteralPath $log -Raw) -match 'Heartbeat failed') { throw 'Heartbeat failed' }
 if (-not (Get-Process -Id $hostProcess.Id -ErrorAction SilentlyContinue)) { throw 'Hidden controller exited unexpectedly' }
 
+$sessionLine = Get-Content -LiteralPath $log |
+    Where-Object { $_ -match 'Connected to Chroma session \d+ at http://localhost:\d+/chromasdk' } |
+    Select-Object -Last 1
+if ($sessionLine -notmatch '(http://localhost:\d+/chromasdk)') { throw 'Current Chroma session URI was not logged' }
+$sessionUri = $Matches[1]
+$reconnectStart = @(Get-Content -LiteralPath $log).Count
+$deleteResult = Invoke-RestMethod -Method Delete -Uri $sessionUri
+if ($deleteResult.result -ne 0) { throw "Chroma session invalidation failed: $($deleteResult | ConvertTo-Json -Compress)" }
+
+$reconnectTimer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    Start-Sleep -Milliseconds 100
+    $reconnectLines = @(Get-Content -LiteralPath $log)
+    $newReconnectLines = if ($reconnectLines.Count -gt $reconnectStart) {
+        $reconnectLines[$reconnectStart..($reconnectLines.Count - 1)]
+    } else {
+        @()
+    }
+} while (-not ($newReconnectLines -match 'Chroma session restored on attempt 1') -and $reconnectTimer.Elapsed.TotalSeconds -lt 15)
+if (-not ($newReconnectLines -match 'Chroma session restored on attempt 1')) {
+    throw 'Controller did not restore the invalidated Chroma session on its first retry'
+}
+
+$recoveredBlackStart = @(Get-Content -LiteralPath $log).Count
+Start-Process -FilePath $exe -ArgumentList 'black' -Wait
+$recoveredBlackTimer = [Diagnostics.Stopwatch]::StartNew()
+do {
+    Start-Sleep -Milliseconds 20
+    $recoveredBlackLines = @(Get-Content -LiteralPath $log)
+    $newRecoveredBlackLines = if ($recoveredBlackLines.Count -gt $recoveredBlackStart) {
+        $recoveredBlackLines[$recoveredBlackStart..($recoveredBlackLines.Count - 1)]
+    } else {
+        @()
+    }
+} while (-not ($newRecoveredBlackLines -match 'Applied black') -and $recoveredBlackTimer.Elapsed.TotalSeconds -lt 3)
+if (-not ($newRecoveredBlackLines -match 'Applied black')) { throw 'Command pipe did not apply Black after session recovery' }
+if (-not (Get-Process -Id $hostProcess.Id -ErrorAction SilentlyContinue)) { throw 'Controller process changed during session recovery' }
+
 $shell = New-Object -ComObject WScript.Shell
 $shortcutResults = foreach ($name in @('Keyboard Black', 'Keyboard White')) {
     $path = Join-Path $desktop ($name + '.lnk')
@@ -90,6 +128,9 @@ $shortcutResults = foreach ($name in @('Keyboard Black', 'Keyboard White')) {
     HiddenWindow = ($hostProcess.MainWindowHandle -eq 0)
     ChromaSuccessCount = ([regex]::Matches((Get-Content -LiteralPath $log -Raw), 'Applied (black|white)')).Count
     HeartbeatHealthy = $true
+    SessionRecovery = 'first-attempt'
+    PipeHealthyAfterRecovery = $true
+    FinalState = 'black 100%'
 } | ConvertTo-Json -Compress
 $shortcutResults | Format-Table -AutoSize
 Get-Content -LiteralPath $log

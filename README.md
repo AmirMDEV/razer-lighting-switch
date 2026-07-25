@@ -18,7 +18,7 @@ Tiny Windows tray utility for fully customizable Razer Chroma RGB keyboard light
 
 Download the standalone Windows x64 EXE from [GitHub Releases](https://github.com/AmirMDEV/razer-lighting-switch/releases/latest). No installer or source checkout required.
 
-Requires Windows x64 plus Razer Synapse with Chroma Connect available. The controller wakes the installed Razer App Engine before opening its Chroma session when needed.
+Requires Windows x64 plus Razer Synapse with Chroma Connect available and `CHROMA APPS` enabled. The controller wakes the installed Razer App Engine before opening its Chroma session when needed, and reconnects automatically if Razer restarts the SDK.
 
 ## Hotkeys and controls
 

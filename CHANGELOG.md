@@ -8,6 +8,8 @@
 - Wake the installed Razer App Engine before creating the Chroma session, preventing success responses from a service stack that is not yet controlling the Blade keyboard.
 - Prevent programmatic Black and White preset updates from firing a delayed RGB commit that overwrites the chosen mode.
 - Fall back to `Ctrl+Alt+Shift+B` when another Windows app already owns `Ctrl+Alt+B`, and show the active shortcut in the tray menu.
+- Automatically reconnect and restore the last requested lighting state when a Razer Chroma SDK update or service restart invalidates the active session.
+- Keep the named-pipe command server alive after a recoverable connection error instead of leaving a stuck controller that owns the single-instance mutex but accepts no commands.
 
 ## 1.2.1 - 2026-07-18
 

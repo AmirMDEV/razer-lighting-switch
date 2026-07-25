@@ -150,13 +150,25 @@ internal static class Program
     {
         while (!token.IsCancellationRequested)
         {
-            await using var pipe = new NamedPipeServerStream(
-                PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            await pipe.WaitForConnectionAsync(token);
-            using var reader = new StreamReader(pipe);
-            var command = await reader.ReadLineAsync(token);
-            if (!string.IsNullOrWhiteSpace(command)) context.HandleExternalCommand(command);
+            try
+            {
+                await using var pipe = new NamedPipeServerStream(
+                    PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await pipe.WaitForConnectionAsync(token);
+                using var reader = new StreamReader(pipe);
+                var command = await reader.ReadLineAsync(token);
+                if (!string.IsNullOrWhiteSpace(command)) context.HandleExternalCommand(command);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log($"Pipe server recovered after error: {ex.Message}");
+                await Task.Delay(250, token);
+            }
         }
     }
 
