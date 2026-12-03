@@ -1,5 +1,16 @@
 # Razer lighting switch
 
+## Razer lid logo light needed the same schedule as the keyboard
+
+- **Symptom:** The keyboard colour and brightness followed the daily schedule, but the lid logo stayed on or off independently.
+- **Root cause:** The Blade 15 Advanced (Mid 2021, `1532:0276`) exposes the lid logo as LED id `0x04` on the same MI_02 control interface, but it is a single on/off LED, not part of the keyboard RGB matrix. The keyboard static-effect command does not touch it.
+- **Fix:** Send a 91-byte feature report with transaction `3`, class `3`, command `0x00`, data size `3`, arguments `{0, 0x04, state}` and verify the response checksum, status `2`, transaction, class, command, and the read-back state in response byte 11. Drive the logo from the effective lighting state: on when brightness is above zero and the RGB value is not black, off for black or zero brightness. The daily schedule therefore turns it on and off with the keyboard. Add a `Razer logo light` checkbox to the popup and tray menu, plus `logo-on` and `logo-off` pipe commands.
+- **Files:** `RazerHidClient.cs`, `AppSettings.cs`, `Program.cs`, `DailyScheduleRunner.cs`, `TrayAppContext.cs`, `RgbPickerForm.cs`, `scripts/smoke_test.ps1`, `scripts/test_scheduler.ps1`, `scripts/test_tray_ui.ps1`, `CHANGELOG.md`, `docs/releases/v1.5.0.md`, `README.md`.
+- **Commands:** `dotnet build RazerLightingSwitch.csproj -c Release`; `scripts\build_install.ps1`; `scripts\test_scheduler.ps1 -IncludeRuntimeTransition`; `scripts\test_tray_ui.ps1 -ScreenshotDirectory C:\Users\Amir Mansaray\Documents\Github\.codex-temp`.
+- **Proof:** On 2026-12-03 the raw probe returned `status=2`, `command=0`, `logoState=0` then `1` with valid checksums. The installed controller logged `logo=off` for the 22:00 black schedule and `logo=on` for white and the scheduled 42% and 55% colours. Enforcement kept the logo state, the scheduler test restored the original settings byte-for-byte, and the UI test found and toggled the new checkbox in both themes.
+- **Final health:** The published v1.5.0 controller owns the keyboard and logo on one instance; the logo follows the saved lighting state and the existing daily schedule.
+- **Do not retry:** Do not treat the logo as an RGB zone or send the keyboard matrix effect for it. Do not use `CHROMA_NONE`. Do not assume the logo is dimmable; the device exposes on/off only.
+
 ## Daily colours needed to change automatically without making startup unreliable
 
 - **Symptom:** The controller could remember only one manual colour and brightness. There was no simple way to apply different lighting at different times, and a schedule had to survive restart without bringing back the rainbow effect.

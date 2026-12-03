@@ -10,6 +10,7 @@ internal sealed class AppSettings
     public int ColorArgb { get; set; } = Color.White.ToArgb();
     public int Brightness { get; set; } = 100;
     public bool StartWithWindows { get; set; } = true;
+    public bool LogoFollowsLighting { get; set; } = true;
     public List<LightingScheduleEntry> Schedules { get; set; } = [];
 
     internal Color BaseColor => Color.FromArgb(ColorArgb);

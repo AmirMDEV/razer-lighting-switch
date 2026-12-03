@@ -10,6 +10,7 @@ internal sealed class RazerHidClient : IDisposable
     private const ushort ProductId = 0x0276;
     private const byte ReportId = 0;
     private const byte TransactionId = 3;
+    private const byte LogoLedId = 0x04;
     private const int ReportBodyLength = 90;
     private static readonly TimeSpan HealthyEnforcementDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan FailedEnforcementDelay = TimeSpan.FromSeconds(5);
@@ -22,16 +23,31 @@ internal sealed class RazerHidClient : IDisposable
 
     internal RazerHidClient(Action<string> log) => _log = log;
 
-    internal Task<bool> ApplyCommandAsync(string command, AppSettings settings, CancellationToken token) =>
-        command == "black"
-            ? ApplyColorAsync(Color.Black, 100, "black", token)
-            : command == "white"
-                ? ApplyColorAsync(Color.White, 100, "white", token)
-                : ApplyColorAsync(settings.BaseColor, settings.Brightness, "rgb", token);
-
-    internal Task<bool> ApplyColorAsync(Color color, int brightness, string label, CancellationToken token)
+    internal Task<bool> ApplyCommandAsync(string command, AppSettings settings, CancellationToken token)
     {
-        var state = new LightingState(color, Math.Clamp(brightness, 0, 100), label);
+        var color = command switch
+        {
+            "black" => Color.Black,
+            "white" => Color.White,
+            _ => settings.BaseColor
+        };
+        var brightness = command is "black" or "white" ? 100 : settings.Brightness;
+        var label = command is "black" or "white" ? command : "rgb";
+        return ApplyColorAsync(color, brightness, label, settings, token);
+    }
+
+    internal Task<bool> ApplyColorAsync(
+        Color color,
+        int brightness,
+        string label,
+        AppSettings settings,
+        CancellationToken token)
+    {
+        brightness = Math.Clamp(brightness, 0, 100);
+        var logoOn = settings.LogoFollowsLighting &&
+                     brightness > 0 &&
+                     (color.R | color.G | color.B) != 0;
+        var state = new LightingState(color, brightness, label, logoOn);
         _desiredLightingState = state;
         _loggedCurrentEnforcement = false;
         return ApplyLightingStateAsync(state, false, token);
@@ -63,10 +79,15 @@ internal sealed class RazerHidClient : IDisposable
                 _lastDevicePath = result.DevicePath;
                 if (!isEnforcement || !_loggedCurrentEnforcement)
                 {
+                    var logoText = result.LogoError is null
+                        ? $"logo={(result.LogoState == 1 ? "on" : "off")}"
+                        : "logo=failed";
                     _log(
                         $"{(isEnforcement ? "Enforced" : "Applied")} {state.Label} via Razer HID " +
                         $"RGB={result.Red},{result.Green},{result.Blue} brightness={state.Brightness}% " +
-                        $"status={result.Status} bytes={result.BytesWritten}");
+                        $"status={result.Status} bytes={result.BytesWritten} {logoText}");
+                    if (result.LogoError is not null)
+                        _log($"Apply logo {(state.LogoOn ? "on" : "off")} failed: {result.LogoError}");
                     if (isEnforcement) _loggedCurrentEnforcement = true;
                 }
                 return true;
@@ -111,26 +132,81 @@ internal sealed class RazerHidClient : IDisposable
             return HidApplyResult.Failed("Razer Blade HID interface MI_02 was not found");
 
         var errors = new List<string>();
+        HidApplyResult? applied = null;
         foreach (var path in candidates)
         {
             for (var attempt = 1; attempt <= 3; attempt++)
             {
-                var result = TrySend(path, report, red, green, blue);
+                var result = TrySendKeyboard(path, report, red, green, blue);
+                if (result.Success)
+                {
+                    applied = result;
+                    break;
+                }
+                errors.Add($"{ShortPath(path)} attempt {attempt}: {result.Error}");
+                Thread.Sleep(10);
+            }
+            if (applied is not null) break;
+        }
+
+        if (applied is null)
+            return HidApplyResult.Failed(string.Join(" | ", errors));
+
+        var logo = ApplyLogoState(candidates, state.LogoOn);
+        return applied with
+        {
+            LogoOn = state.LogoOn,
+            LogoState = logo.State,
+            LogoError = logo.Error
+        };
+    }
+
+    private static LogoApplyResult ApplyLogoState(IEnumerable<string> candidates, bool on)
+    {
+        var report = BuildLogoStateReport(on);
+        var errors = new List<string>();
+        foreach (var path in candidates)
+        {
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                var result = TrySendLogo(path, report, on);
                 if (result.Success) return result;
                 errors.Add($"{ShortPath(path)} attempt {attempt}: {result.Error}");
                 Thread.Sleep(10);
             }
         }
 
-        return HidApplyResult.Failed(string.Join(" | ", errors));
+        return LogoApplyResult.Failed(string.Join(" | ", errors));
     }
 
-    private static HidApplyResult TrySend(
+    private static HidApplyResult TrySendKeyboard(
         string path,
         byte[] report,
         byte red,
         byte green,
         byte blue)
+    {
+        var sent = SendFeatureReport(path, report, expectedCommand: 10);
+        if (!sent.Success)
+            return HidApplyResult.Failed(sent.Error!);
+        return new HidApplyResult(
+            true, path, report.Length, sent.Response![1], red, green, blue, false, null, null, null);
+    }
+
+    private static LogoApplyResult TrySendLogo(string path, byte[] report, bool on)
+    {
+        var sent = SendFeatureReport(path, report, expectedCommand: 0);
+        if (!sent.Success)
+            return LogoApplyResult.Failed(sent.Error!);
+
+        var actual = sent.Response![11];
+        var expected = on ? (byte)1 : (byte)0;
+        if (actual != expected)
+            return LogoApplyResult.Failed($"device reported logo state {actual} expected {expected}");
+        return new LogoApplyResult(true, actual, null);
+    }
+
+    private static HidReportResult SendFeatureReport(string path, byte[] report, byte expectedCommand)
     {
         using var handle = HidNative.CreateFile(
             path,
@@ -141,16 +217,16 @@ internal sealed class RazerHidClient : IDisposable
             0,
             IntPtr.Zero);
         if (handle.IsInvalid)
-            return HidApplyResult.Failed(new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            return HidReportResult.Failed(new Win32Exception(Marshal.GetLastWin32Error()).Message);
 
         var attributes = new HidNative.HiddAttributes { Size = Marshal.SizeOf<HidNative.HiddAttributes>() };
         if (!HidNative.HidD_GetAttributes(handle, ref attributes))
-            return HidApplyResult.Failed($"HidD_GetAttributes failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
+            return HidReportResult.Failed($"HidD_GetAttributes failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
         if (attributes.VendorId != VendorId || attributes.ProductId != ProductId)
-            return HidApplyResult.Failed($"wrong HID identity {attributes.VendorId:X4}:{attributes.ProductId:X4}");
+            return HidReportResult.Failed($"wrong HID identity {attributes.VendorId:X4}:{attributes.ProductId:X4}");
 
         if (!HidNative.HidD_SetFeature(handle, report, report.Length))
-            return HidApplyResult.Failed($"HidD_SetFeature failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
+            return HidReportResult.Failed($"HidD_SetFeature failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
 
         var response = new byte[report.Length];
         for (var readAttempt = 1; readAttempt <= 10; readAttempt++)
@@ -159,21 +235,21 @@ internal sealed class RazerHidClient : IDisposable
             Array.Clear(response);
             response[0] = ReportId;
             if (!HidNative.HidD_GetFeature(handle, response, response.Length))
-                return HidApplyResult.Failed($"HidD_GetFeature failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
+                return HidReportResult.Failed($"HidD_GetFeature failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
             if (response[1] != 1) break;
         }
 
         var responseChecksum = (byte)0;
         for (var index = 3; index <= 88; index++) responseChecksum ^= response[index];
         if (response[89] != responseChecksum)
-            return HidApplyResult.Failed($"invalid response checksum {response[89]} expected {responseChecksum}");
+            return HidReportResult.Failed($"invalid response checksum {response[89]} expected {responseChecksum}");
         if (response[1] != 2)
-            return HidApplyResult.Failed($"device returned status {response[1]}");
-        if (response[2] != TransactionId || response[7] != 3 || response[8] != 10)
-            return HidApplyResult.Failed(
+            return HidReportResult.Failed($"device returned status {response[1]}");
+        if (response[2] != TransactionId || response[7] != 3 || response[8] != expectedCommand)
+            return HidReportResult.Failed(
                 $"unexpected response txn={response[2]} class={response[7]} command={response[8]}");
 
-        return new HidApplyResult(true, path, report.Length, response[1], red, green, blue, null);
+        return new HidReportResult(true, response, null);
     }
 
     private static byte[] BuildStaticEffectReport(byte red, byte green, byte blue)
@@ -200,6 +276,25 @@ internal sealed class RazerHidClient : IDisposable
         return [ReportId, .. body];
     }
 
+    private static byte[] BuildLogoStateReport(bool on)
+    {
+        var body = new byte[ReportBodyLength];
+        body[1] = TransactionId;
+        body[5] = 3;
+        body[6] = 3;
+        body[7] = 0;
+        body[8] = 0;
+        body[9] = LogoLedId;
+        body[10] = on ? (byte)1 : (byte)0;
+
+        var checksum = (byte)0;
+        for (var index = 2; index <= 87; index++) checksum ^= body[index];
+        body[88] = checksum;
+        body[89] = 0;
+
+        return [ReportId, .. body];
+    }
+
     private static bool IsTargetPath(string path) =>
         path.Contains("vid_1532&pid_0276&mi_02#", StringComparison.OrdinalIgnoreCase);
 
@@ -211,7 +306,7 @@ internal sealed class RazerHidClient : IDisposable
 
     public void Dispose() => _writeLock.Dispose();
 
-    private sealed record LightingState(Color Color, int Brightness, string Label);
+    private sealed record LightingState(Color Color, int Brightness, string Label, bool LogoOn);
 
     private sealed record HidApplyResult(
         bool Success,
@@ -221,10 +316,23 @@ internal sealed class RazerHidClient : IDisposable
         byte Red,
         byte Green,
         byte Blue,
+        bool LogoOn,
+        byte? LogoState,
+        string? LogoError,
         string? Error)
     {
         internal static HidApplyResult Failed(string error) =>
-            new(false, null, 0, 0, 0, 0, 0, error);
+            new(false, null, 0, 0, 0, 0, 0, false, null, null, error);
+    }
+
+    private sealed record LogoApplyResult(bool Success, byte? State, string? Error)
+    {
+        internal static LogoApplyResult Failed(string error) => new(false, null, error);
+    }
+
+    private sealed record HidReportResult(bool Success, byte[]? Response, string? Error)
+    {
+        internal static HidReportResult Failed(string error) => new(false, null, error);
     }
 
     private static class HidNative

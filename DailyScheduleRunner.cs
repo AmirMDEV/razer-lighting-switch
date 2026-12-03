@@ -50,6 +50,7 @@ internal sealed class DailyScheduleRunner : IDisposable
                     entry.Color,
                     entry.Brightness,
                     $"schedule {entry.TimeText}",
+                    _settings,
                     _token))
                 return;
 

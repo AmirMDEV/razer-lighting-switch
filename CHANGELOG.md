@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 - 2026-12-03
+
+- Added Razer lid logo light control through the same direct HID interface as the keyboard.
+- The logo follows the keyboard automatically: on for a lit colour or white preset, off for black, zero brightness, and the dark part of the daily schedule.
+- Added a `Razer logo light` checkbox to the RGB popup and the tray menu so the behaviour can be switched off.
+- Added `logo-on` and `logo-off` commands for the existing single-instance command pipe.
+- Verified the logo command against the device response, including status, transaction, class, command, checksum, and the read-back logo state.
+
 ## 1.4.0 - 2026-07-25
 
 - Added a simple daily scheduler for colour, brightness, time, and enabled state.

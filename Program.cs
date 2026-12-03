@@ -23,6 +23,11 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         using var lifetime = new CancellationTokenSource();
         var settings = AppSettings.Load();
+        if (command is "logo-on" or "logo-off")
+        {
+            settings.LogoFollowsLighting = command == "logo-on";
+            settings.Save();
+        }
         using var lighting = new RazerHidClient(AppPaths.Log);
         ActiveLightingSchedule? initialSchedule = null;
         var initialApplied = false;
@@ -41,6 +46,7 @@ internal static class Program
                     entry.Color,
                     entry.Brightness,
                     $"schedule {entry.TimeText}",
+                    settings,
                     lifetime.Token)
                 .GetAwaiter()
                 .GetResult();
@@ -85,7 +91,7 @@ internal static class Program
         {
             var arg = raw.TrimStart('-').ToLowerInvariant();
             if (arg is "black" or "white" or "show" or "startup" or "show-light" or "show-dark" or
-                "show-schedule-light" or "show-schedule-dark" or
+                "show-schedule-light" or "show-schedule-dark" or "logo-on" or "logo-off" or
                 "startup-on" or "startup-off" or "exit" || arg.StartsWith("rgb:"))
                 return arg;
         }

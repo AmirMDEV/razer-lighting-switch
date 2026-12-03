@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $PublishDirectory 'RazorLightweightKeyboardLightingControl.exe'
+$exe = [IO.Path]::GetFullPath((Join-Path $PublishDirectory 'RazorLightweightKeyboardLightingControl.exe'))
 $log = Join-Path $env:LOCALAPPDATA 'Amir\RazerLightingSwitch\controller.log'
 $settingsPath = Join-Path $env:LOCALAPPDATA 'Amir\RazerLightingSwitch\settings.json'
 $suppressExternal = Join-Path $env:LOCALAPPDATA 'Amir\RazerLightingSwitch\.suppress-external-launch'
@@ -95,6 +95,7 @@ foreach ($child in $children) {
 }
 if ($wheel -eq [IntPtr]::Zero) { throw 'RGB wheel child control missing' }
 $startupCheckbox = [IntPtr]::Zero
+$logoCheckbox = [IntPtr]::Zero
 $donateButton = [IntPtr]::Zero
 $brightnessSlider = [IntPtr]::Zero
 $childClasses = @()
@@ -105,10 +106,12 @@ foreach ($child in $children) {
     [TrayNative]::GetClassName($child, $className, $className.Capacity) | Out-Null
     $childClasses += $className.ToString()
     if ($text.ToString() -eq 'Start with Windows') { $startupCheckbox = $child }
+    if ($text.ToString() -eq 'Razer logo light') { $logoCheckbox = $child }
     if ($text.ToString() -eq 'Donate') { $donateButton = $child }
     if ($className.ToString() -like '*msctls_trackbar32*') { $brightnessSlider = $child }
 }
 if ($startupCheckbox -eq [IntPtr]::Zero) { throw 'Startup checkbox missing' }
+if ($logoCheckbox -eq [IntPtr]::Zero) { throw 'Logo checkbox missing' }
 if ($donateButton -eq [IntPtr]::Zero) { throw 'Donate button missing' }
 if ($brightnessSlider -eq [IntPtr]::Zero) { throw "Brightness slider missing. Found classes: $($childClasses -join ', ')" }
 $beforeWheel = @(Get-Content -LiteralPath $log).Count
@@ -126,6 +129,13 @@ for ($i = 0; $i -lt 58; $i++) {
 Wait-Log 'Applied rgb' $beforeBrightness
 $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
 if ($settings.Brightness -ne 42) { throw "Brightness slider persistence failed: $($settings.Brightness)" }
+
+$count = @(Get-Content -LiteralPath $log).Count
+[TrayNative]::SendMessage($logoCheckbox, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+Wait-Log 'Razer logo light disabled' $count
+$count = @(Get-Content -LiteralPath $log).Count
+[TrayNative]::SendMessage($logoCheckbox, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+Wait-Log 'Razer logo light enabled' $count
 
 $existingRun = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).AmirRazerLightingSwitch
 if ($null -eq $existingRun) { Invoke-Command 'startup-on' 'Startup enabled' }
@@ -171,6 +181,8 @@ Invoke-Command 'white' 'Applied white'
     BrightnessPersistence = $settings.Brightness
     StartupToggle = $true
     StartupCheckbox = $true
+    LogoCheckbox = $true
+    LogoToggle = $true
     DonateButton = $true
     StartupValue = $runValue
     FinalState = 'white 100%'

@@ -3,7 +3,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $PublishDirectory 'RazorLightweightKeyboardLightingControl.exe'
+$exe = [IO.Path]::GetFullPath((Join-Path $PublishDirectory 'RazorLightweightKeyboardLightingControl.exe'))
 $log = Join-Path $env:LOCALAPPDATA 'Amir\RazerLightingSwitch\controller.log'
 $settingsPath = Join-Path $env:LOCALAPPDATA 'Amir\RazerLightingSwitch\settings.json'
 $desktop = [Environment]::GetFolderPath('Desktop')

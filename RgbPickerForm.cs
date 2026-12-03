@@ -11,6 +11,7 @@ internal sealed class RgbPickerForm : Form
     private readonly Label _brightnessLabel;
     private readonly Panel _preview;
     private readonly CheckBox _startup;
+    private readonly CheckBox _logo;
     private readonly Button _schedule;
     private readonly Panel _footerLine;
     private readonly Label _builtBy;
@@ -20,11 +21,13 @@ internal sealed class RgbPickerForm : Form
     private Color _selectedColor;
     private bool _keepOpen;
     private bool _updatingStartup;
+    private bool _updatingLogo;
     private bool _suppressColorCommit;
     private bool _showWithoutActivation;
 
     internal event EventHandler<ColorCommittedEventArgs>? ColorCommitted;
     internal event EventHandler<bool>? StartupChanged;
+    internal event EventHandler<bool>? LogoChanged;
     internal event EventHandler? ScheduleRequested;
 
     protected override bool ShowWithoutActivation => _showWithoutActivation;
@@ -37,7 +40,7 @@ internal sealed class RgbPickerForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         TopMost = true;
-        ClientSize = new Size(258, 438);
+        ClientSize = new Size(258, 462);
         Padding = new Padding(14);
         Font = new Font("Segoe UI", 9f);
 
@@ -73,22 +76,35 @@ internal sealed class RgbPickerForm : Form
             if (!_updatingStartup) StartupChanged?.Invoke(this, _startup.Checked);
         };
 
+        _logo = new CheckBox
+        {
+            Text = "Razer logo light",
+            AutoSize = true,
+            Checked = settings.LogoFollowsLighting,
+            Location = new Point(14, 336),
+            AccessibleName = "Razer logo light follows keyboard lighting"
+        };
+        _logo.CheckedChanged += (_, _) =>
+        {
+            if (!_updatingLogo) LogoChanged?.Invoke(this, _logo.Checked);
+        };
+
         _schedule = new Button
         {
             Text = "Daily schedule...",
-            Location = new Point(14, 340),
+            Location = new Point(14, 364),
             Size = new Size(230, 32),
             AccessibleName = "Open daily lighting schedule"
         };
         _schedule.Click += (_, _) => ScheduleRequested?.Invoke(this, EventArgs.Empty);
 
-        _footerLine = new Panel { Location = new Point(14, 382), Size = new Size(230, 1) };
-        _builtBy = new Label { Text = "Built by Amir", AutoSize = true, Location = new Point(14, 391) };
+        _footerLine = new Panel { Location = new Point(14, 406), Size = new Size(230, 1) };
+        _builtBy = new Label { Text = "Built by Amir", AutoSize = true, Location = new Point(14, 415) };
         _follow = new LinkLabel
         {
             Text = "followamir.com",
             AutoSize = true,
-            Location = new Point(14, 411),
+            Location = new Point(14, 435),
             AccessibleName = "Follow Amir"
         };
         _follow.LinkClicked += (_, _) => OpenUrl(AppPaths.FollowUrl, "Follow Amir");
@@ -96,7 +112,7 @@ internal sealed class RgbPickerForm : Form
         {
             Text = "Donate",
             FlatStyle = FlatStyle.Flat,
-            Location = new Point(174, 392),
+            Location = new Point(174, 416),
             Size = new Size(70, 30),
             AccessibleName = "Donate to Amir",
             TabStop = true
@@ -104,7 +120,7 @@ internal sealed class RgbPickerForm : Form
         _donate.FlatAppearance.BorderSize = 1;
         _donate.Click += (_, _) => OpenUrl(AppPaths.DonateUrl, "Donate");
 
-        Controls.AddRange([_wheel, _brightnessLabel, _brightness, _value, _preview, _startup, _schedule, _footerLine, _builtBy, _follow, _donate]);
+        Controls.AddRange([_wheel, _brightnessLabel, _brightness, _value, _preview, _startup, _logo, _schedule, _footerLine, _builtBy, _follow, _donate]);
         _commitTimer = new System.Windows.Forms.Timer { Interval = 65 };
         _commitTimer.Tick += (_, _) =>
         {
@@ -141,6 +157,13 @@ internal sealed class RgbPickerForm : Form
         _updatingStartup = false;
     }
 
+    internal void SetLogoState(bool enabled)
+    {
+        _updatingLogo = true;
+        _logo.Checked = enabled;
+        _updatingLogo = false;
+    }
+
     internal void ShowNearTray(bool keepOpenForTest = false)
     {
         _keepOpen = keepOpenForTest;
@@ -169,6 +192,7 @@ internal sealed class RgbPickerForm : Form
         _value.ForeColor = foreground;
         _wheel.BackColor = background;
         _startup.ForeColor = foreground;
+        _logo.ForeColor = foreground;
         _schedule.BackColor = light ? Color.White : Color.FromArgb(31, 37, 46);
         _schedule.ForeColor = foreground;
         _footerLine.BackColor = light ? Color.FromArgb(216, 222, 226) : Color.FromArgb(58, 66, 77);

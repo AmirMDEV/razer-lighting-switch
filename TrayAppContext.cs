@@ -16,6 +16,8 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly DailyScheduleRunner _scheduleRunner;
     private readonly HotkeyWindow _hotkeys;
     private readonly ToolStripMenuItem _startupItem;
+    private readonly ToolStripMenuItem _logoItem;
+    private bool _updatingLogo;
 
     internal TrayAppContext(
         RazerHidClient lighting,
@@ -30,6 +32,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _ = _picker.Handle;
         _picker.ColorCommitted += (_, e) => ApplyRgb(e.Color, e.Brightness);
         _picker.ScheduleRequested += (_, _) => ShowSchedule();
+        _picker.LogoChanged += (_, enabled) => SetLogoFollowing(enabled);
         _scheduleForm = new DailyScheduleForm(settings);
         _ = _scheduleForm.Handle;
         _hotkeys = new HotkeyWindow(command =>
@@ -41,6 +44,16 @@ internal sealed class TrayAppContext : ApplicationContext
         var blackItem = menu.Items.Add("Black    Ctrl+Alt+B", null, (_, _) => ApplyPreset("black"));
         menu.Items.Add("White    Ctrl+Alt+W", null, (_, _) => ApplyPreset("white"));
         menu.Items.Add("RGB wheel    Ctrl+Alt+L", null, (_, _) => ShowPicker());
+        _logoItem = new ToolStripMenuItem("Razer logo light")
+        {
+            Checked = settings.LogoFollowsLighting,
+            CheckOnClick = true
+        };
+        _logoItem.CheckedChanged += (_, _) =>
+        {
+            if (!_updatingLogo) SetLogoFollowing(_logoItem.Checked);
+        };
+        menu.Items.Add(_logoItem);
         menu.Items.Add("Daily schedule...", null, (_, _) => ShowSchedule());
         menu.Items.Add(new ToolStripSeparator());
         _startupItem = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled(), CheckOnClick = true };
@@ -119,6 +132,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 case "show-schedule-dark": ShowSchedule(false, true); break;
                 case "startup-on": _startupItem.Checked = true; break;
                 case "startup-off": _startupItem.Checked = false; break;
+                case "logo-on": SetLogoFollowing(true); break;
+                case "logo-off": SetLogoFollowing(false); break;
                 case "exit": ExitThread(); break;
                 case var rgb when rgb.StartsWith("rgb:", StringComparison.OrdinalIgnoreCase): ApplyRgbCommand(rgb); break;
                 default: ShowPicker(); break;
@@ -158,7 +173,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private async void ApplyRgb(Color color, int brightness)
     {
-        if (await _lighting.ApplyColorAsync(color, brightness, "rgb", _lifetime.Token))
+        if (await _lighting.ApplyColorAsync(color, brightness, "rgb", _settings, _lifetime.Token))
         {
             _settings.LastMode = "rgb";
             _settings.ColorArgb = color.ToArgb();
@@ -166,6 +181,25 @@ internal sealed class TrayAppContext : ApplicationContext
             _settings.Save();
             _tray.Text = $"Razer Lighting - #{color.R:X2}{color.G:X2}{color.B:X2} {brightness}%";
         }
+    }
+
+    private async void SetLogoFollowing(bool enabled)
+    {
+        _updatingLogo = true;
+        try
+        {
+            _logoItem.Checked = enabled;
+            _picker.SetLogoState(enabled);
+        }
+        finally
+        {
+            _updatingLogo = false;
+        }
+
+        _settings.LogoFollowsLighting = enabled;
+        _settings.Save();
+        await _lighting.ApplyCommandAsync(_settings.LastMode, _settings, _lifetime.Token);
+        AppPaths.Log($"Razer logo light {(enabled ? "enabled" : "disabled")}");
     }
 
     private void ShowPicker(bool? lightOverride = null, bool keepOpenForTest = false)

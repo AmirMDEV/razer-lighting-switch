@@ -8,6 +8,7 @@ Tiny Windows tray utility for direct Razer Blade RGB keyboard lighting. Pick any
 
 - Full RGB colour wheel for custom keyboard lighting
 - Brightness control from 0% to 100%
+- Razer lid logo light follows the keyboard and daily schedule
 - Global hotkeys for black, white, and RGB controls
 - Fast black and white presets
 - Simple daily colour and brightness schedule
@@ -25,9 +26,11 @@ Current direct hardware build targets the Razer Blade 15 Advanced Model (Mid 202
 
 - Left-click the tray icon for the RGB wheel and brightness slider
 - Tick or untick `Start with Windows` inside the popup
+- Tick or untick `Razer logo light` to keep the lid logo in step with the keyboard; the tray menu has the same switch
 - Select `Daily schedule...` to add, update, enable, or remove daily times
 - Each schedule stores its own colour and brightness
 - At startup, the latest enabled daily time is restored automatically
+- The logo turns on with a lit colour and off for black, zero brightness, and the dark part of the schedule
 - `Ctrl+Alt+B` sets black; if another app owns that Windows hotkey, the tray automatically uses `Ctrl+Alt+Shift+B` and shows the active shortcut
 - `Ctrl+Alt+W` sets white
 - `Ctrl+Alt+L` opens the RGB wheel
@@ -38,7 +41,7 @@ The app sends local HID feature reports to the laptop keyboard. Lighting command
 
 ## Portable use
 
-Run `Razor-Lightweight-Keyboard-Lighting-Control-v1.4.0-win-x64.exe`. Keep the EXE in a permanent folder before enabling `Start with Windows`, since Windows starts that exact file path.
+Run `Razor-Lightweight-Keyboard-Lighting-Control-v1.5.0-win-x64.exe`. Keep the EXE in a permanent folder before enabling `Start with Windows`, since Windows starts that exact file path.
 
 ## Support
 

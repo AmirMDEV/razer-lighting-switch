@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $PublishDirectory 'RazorLightweightKeyboardLightingControl.exe'
+$exe = [IO.Path]::GetFullPath((Join-Path $PublishDirectory 'RazorLightweightKeyboardLightingControl.exe'))
 $dataDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Amir\RazerLightingSwitch'
 $settingsPath = Join-Path $dataDirectory 'settings.json'
 $logPath = Join-Path $dataDirectory 'controller.log'
@@ -63,9 +63,9 @@ try {
         Start-Sleep -Milliseconds 50
         $lines = @(Get-Content -LiteralPath $logPath -ErrorAction SilentlyContinue)
         $newLines = if ($lines.Count -gt $logStart) { $lines[$logStart..($lines.Count - 1)] } else { @() }
-    } while (-not ($newLines -match "Applied schedule $([regex]::Escape($timeText)) via Razer HID RGB=21,43,64 brightness=42% status=2 bytes=91") -and $timer.Elapsed.TotalSeconds -lt 8)
+    } while (-not ($newLines -match "Applied schedule $([regex]::Escape($timeText)) via Razer HID RGB=21,43,64 brightness=42% status=2 bytes=91 logo=on") -and $timer.Elapsed.TotalSeconds -lt 8)
 
-    if (-not ($newLines -match "Applied schedule $([regex]::Escape($timeText)) via Razer HID RGB=21,43,64 brightness=42% status=2 bytes=91")) {
+    if (-not ($newLines -match "Applied schedule $([regex]::Escape($timeText)) via Razer HID RGB=21,43,64 brightness=42% status=2 bytes=91 logo=on")) {
         throw "Scheduled direct-HID state did not apply: $($newLines -join ' | ')"
     }
     if (-not ($newLines -match 'Daily schedule restored at startup')) {
@@ -89,9 +89,9 @@ try {
             } else {
                 @()
             }
-        } while (-not ($runtimeResult -match "Applied schedule $([regex]::Escape($nextTimeText)) via Razer HID RGB=56,28,84 brightness=55% status=2 bytes=91") -and $runtimeTimer.Elapsed.TotalSeconds -lt 75)
+        } while (-not ($runtimeResult -match "Applied schedule $([regex]::Escape($nextTimeText)) via Razer HID RGB=56,28,84 brightness=55% status=2 bytes=91 logo=on") -and $runtimeTimer.Elapsed.TotalSeconds -lt 75)
 
-        if (-not ($runtimeResult -match "Applied schedule $([regex]::Escape($nextTimeText)) via Razer HID RGB=56,28,84 brightness=55% status=2 bytes=91")) {
+        if (-not ($runtimeResult -match "Applied schedule $([regex]::Escape($nextTimeText)) via Razer HID RGB=56,28,84 brightness=55% status=2 bytes=91 logo=on")) {
             throw "Running controller did not apply the next daily occurrence: $($runtimeResult -join ' | ')"
         }
         $runtimeTransition = $true
